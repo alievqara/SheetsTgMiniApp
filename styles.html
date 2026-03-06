@@ -1,0 +1,280 @@
+<style>
+  :root{
+    --bg: #0b0b0d;
+    --card: #15151b;
+    --line: #262633;
+    --text: #ffffff;
+    --muted:#a3a8b2;
+    --accent:#2b6cff;
+    --danger:#ff4d4d;
+    --radius: 16px;
+  }
+
+  *{ margin:0; padding:0; box-sizing:border-box; }
+
+  html, body{
+    height:100%;
+    width:100%;
+    overflow-x:hidden;
+  }
+
+  body{
+    margin:0;
+    font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background: var(--bg); /* desktop frame */
+    height:100vh;
+  }
+
+  /* ✅ Desktop: telefon kimi frame. Telegram: full-width olur (max-width: none) */
+  #mobile-container{
+    width:100%;
+    max-width: 480px;
+    height: 100vh;           /* dəyişdik */
+    min-height: 100vh;       /* dəyişdik */
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: 0 0 24px rgba(0,0,0,.12);
+    display:flex;
+    flex-direction:column;
+  }
+
+  #mobile-container{
+  height: var(--app-height);
+}
+
+  /* Telegram WebView-də frame olmasın */
+  .tg #mobile-container{
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .wrap{
+    padding:14px;
+    padding-bottom: 90px;
+    flex:1;
+  }
+
+  .topbar{
+    position: sticky;
+    top:0;
+    z-index:10;
+    background: rgba(11,11,13,.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding:12px 14px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+  }
+
+  .top-actions{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    justify-content:flex-end;
+  }
+
+  .title{
+    font-weight:900;
+    letter-spacing:.2px;
+    font-size:16px;
+    line-height:1.15;
+  }
+
+  .btn{
+    border:0;
+    border-radius:12px;
+    padding:10px 12px;
+    font-weight:800;
+    cursor:pointer;
+    background: var(--accent);
+    color:#fff;
+    white-space:nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn.ghost{
+    background: transparent;
+    border:1px solid var(--line);
+    color: var(--text);
+  }
+  .btn.danger{ background: var(--danger); }
+
+  .grid{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    margin-top:12px;
+  }
+
+  .card{
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding:12px;
+    display:flex;
+    gap:12px;
+  }
+
+  .thumb{
+    width:74px; height:74px;
+    border-radius: 14px;
+    background:#0f0f14;
+    border:1px solid var(--line);
+    flex: 0 0 74px;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color: var(--muted);
+    font-size:12px;
+  }
+  .thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+
+  .info{ flex:1; min-width:0; }
+  .h1{ font-weight:900; font-size:14px; line-height:1.2; }
+  .muted{ color: var(--muted); font-size:12.5px; margin-top:4px; line-height:1.3; }
+  .row{ color: var(--muted); font-size:12.5px; margin-top:6px; }
+
+  .actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .actions .btn{ padding:9px 10px; border-radius:12px; }
+
+  /* modal bottom sheet */
+  .modal{
+    position:fixed;
+    inset:0;
+    background: rgba(0,0,0,.6);
+    display:none;
+    align-items:flex-end;
+    z-index:20;
+  }
+  .modal.open{ display:flex; }
+
+  .sheet{
+    width:100%;
+    max-height: 88vh;
+    overflow:auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px 18px 0 0;
+    padding: 12px;
+  }
+
+  .sheethead{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:8px;
+  }
+
+  .formgrid{
+    display:grid;
+    grid-template-columns: 1fr;
+    gap:8px;
+    margin-top:6px;
+  }
+
+  input, textarea{
+    width:100%;
+    background:#101018;
+    border:1px solid var(--line);
+    color: var(--text);
+    padding:11px 12px;
+    border-radius: 12px;
+    outline:none;
+    font-size: 16px; /* ✅ iOS zoom fix: input font-size >= 16px */
+  }
+
+  textarea{
+    resize: vertical;
+    margin-top:10px;
+    font-size:16px;
+  }
+
+
+  .photo-grid{
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap:10px;
+  margin-top:12px;
+}
+
+.photo-box{
+  background:#101018;
+  border:1px dashed var(--line);
+  border-radius:14px;
+  height:120px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:28px;
+  cursor:pointer;
+  overflow:hidden;
+}
+
+.photo-box img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+  
+  /* PDF Popup */
+.popup{
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.popup.open{ display: flex; }
+
+.popup-card{
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+
+.popup-title{
+  font-weight: 900;
+  font-size: 16px;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+
+.popup-text{
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.popup-actions{
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+.popup-actions .btn{
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+  .hint{ color:var(--muted); font-size:12px; margin-top:10px; line-height:1.35; }
+
+  /* small screens adjustments */
+  @media (max-width: 360px){
+    .top-actions{ gap:6px; }
+    .btn{ padding:9px 10px; }
+    .thumb{ width:68px; height:68px; flex:0 0 68px; }
+  }
+</style>

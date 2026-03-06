@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top" />
+
+  <!-- ✅ TELEGRAM / MOBILE VIEWPORT FIX -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <?!= include("styles"); ?>
+</head>
+
+<body>
+
+  <!-- ✅ Desktop-da telefon kimi, Telegram-da full-width -->
+  <div id="mobile-container">
+
+    <div class="topbar">
+      <div class="title">Каталог объектов</div>
+      <div class="top-actions">
+        <button class="btn ghost" id="btnRefresh">Обновить</button>
+        <button class="btn" id="btnAdd">Добавить</button>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="grid" id="list"></div>
+    </div>
+
+    <!-- Modal: Create/Edit -->
+    <div class="modal" id="modal">
+      <div class="sheet">
+        <div class="sheethead">
+          <div>
+            <div class="title" id="modalTitle">Добавить объект</div>
+            <div class="hint">Интерфейс полностью на русском • Mini App</div>
+          </div>
+          <button class="btn ghost" id="btnClose">Закрыть</button>
+        </div>
+
+        <!-- ✅ FULL INPUT SET -->
+        <div class="formgrid">
+          <input data-field="Название" placeholder="Название" />
+          <input data-field="Назначение" placeholder="Назначение (например: квартира / офис)" />
+          <input data-field="Адрес" placeholder="Адрес" />
+          <input data-field="Метро" placeholder="Метро" />
+
+          <input data-field="Площадь" placeholder="Площадь (м²)" inputmode="decimal" />
+          <input data-field="Этаж" placeholder="Этаж" inputmode="numeric" />
+          <input data-field="Цена" placeholder="Цена" inputmode="decimal" />
+
+          <input data-field="Имя брокера" placeholder="Имя брокера" />
+          <input data-field="Телефон брокера" placeholder="Телефон брокера" inputmode="tel" />
+          <input data-field="ТГ брокера" placeholder="Telegram брокера (@username)" />
+        </div>
+
+        <textarea data-field="Инвест идея" rows="5" placeholder="Инвест идея / комментарий"></textarea>
+
+        <div class="photo-grid">
+          <div class="photo-box" id="box1">+</div>
+          <div class="photo-box" id="box2">+</div>
+          <div class="photo-box" id="box3">+</div>
+          <div class="photo-box" id="box4">+</div>
+
+          <input type="file" id="photo1" hidden accept="image/*">
+          <input type="file" id="photo2" hidden accept="image/*">
+          <input type="file" id="photo3" hidden accept="image/*">
+          <input type="file" id="photo4" hidden accept="image/*">
+        </div>
+
+        <div class="hint">
+          Фото и PDF: добавим кнопками на карточке (следующим шагом).
+        </div>
+
+        <div class="actions">
+          <button class="btn" id="btnSave">Сохранить</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /mobile-container -->
+
+  <?!= include("app"); ?>
+  <!-- PDF Popup (WEB) -->
+<div class="popup" id="pdfPopup">
+  <div class="popup-card">
+    <div class="popup-title" id="pdfPopupTitle">PDF</div>
+    <div class="popup-text" id="pdfPopupText">...</div>
+
+    <div class="popup-actions">
+      <button class="btn ghost" id="pdfCopyBtn">Скопировать ссылку</button>
+      <button class="btn" id="pdfOpenBtn">Открыть</button>
+      <button class="btn danger" id="pdfCloseBtn">Закрыть</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,379 @@
+<script>
+
+function setAppHeight(){
+  document.documentElement.style.setProperty('--app-height', window.innerHeight + 'px');
+}
+window.addEventListener('resize', setAppHeight);
+setAppHeight();
+
+var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+
+if (tg) {
+  document.body.classList.add("tg");
+  tg.ready && tg.ready();
+  tg.expand && tg.expand();
+
+  var tp = tg.themeParams || {};
+  if (tp.bg_color) document.documentElement.style.setProperty("--bg", tp.bg_color);
+  if (tp.text_color) document.documentElement.style.setProperty("--text", tp.text_color);
+  if (tp.hint_color) document.documentElement.style.setProperty("--muted", tp.hint_color);
+  if (tp.button_color) document.documentElement.style.setProperty("--accent", tp.button_color);
+} else {
+  document.body.classList.add("web");
+}
+
+function $(id){ return document.getElementById(id); }
+
+var state = {
+  items: [],
+  editingId: null
+};
+
+function api(route, payload){
+  return new Promise(function(resolve, reject){
+    google.script.run
+      .withSuccessHandler(function(result){
+        if(result === null || result === undefined){
+          reject(new Error("Server returned null for route: " + route));
+        } else {
+          resolve(result);
+        }
+      })
+      .withFailureHandler(function(err){
+        reject(new Error(err.message || String(err)));
+      })
+      .api(route, payload || {});
+  });
+}
+
+function esc(s){
+  s = String(s == null ? "" : s);
+  return s.replace(/&/g,"&amp;")
+          .replace(/</g,"&lt;")
+          .replace(/>/g,"&gt;")
+          .replace(/"/g,"&quot;")
+          .replace(/'/g,"&#039;");
+}
+
+function thumbUrl(fileId){
+  return "https://drive.google.com/thumbnail?id=" + 
+         encodeURIComponent(fileId) + "&sz=w240";
+}
+
+
+function cardHtml(x){
+  var name = esc(x["Название"] || "(без названия)");
+  var addr = esc(x["Адрес"] || "");
+  var price = esc(x["Цена"] || "");
+  var area = esc(x["Площадь"] || "");
+  var id = String(x.ID || "");
+
+  return `
+  <div class="card">
+    <div class="thumb">
+      ${x["Фото1_ID"] ? `<img src="${thumbUrl(x["Фото1_ID"])}"/>` : "нет фото"}
+    </div>
+    <div class="info">
+      <div class="h1">${name}</div>
+      ${addr ? `<div class="muted">${addr}</div>` : ""}
+      <div class="row">Площадь: ${area} • Цена: ${price}</div>
+      <div class="actions">
+        <button class="btn" data-act="pdf" data-id="${id}">PDF</button>
+        <button class="btn ghost " data-act="edit" data-id="${id}">✏️</button>
+        <button class="btn danger" data-act="del" data-id="${id}">🗑️</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render(){
+  $("list").innerHTML = state.items.map(cardHtml).join("");
+}
+
+async function load(){
+  try{
+    state.items = await api("list", {}) || [];
+    render();
+  }catch(e){
+    alert("Ошибка загрузки: " + e.message);
+  }
+}
+
+
+function openModal(item){
+
+  console.log("EDIT ITEM:", item);
+
+  state.editingId = item ? item.ID : null;
+
+  $("modalTitle").innerText = item
+    ? "Редактировать объект"
+    : "Добавить объект";
+
+  document.querySelectorAll("[data-field]").forEach(el=>{
+    const key = el.dataset.field;
+    el.value = item && item[key] != null ? item[key] : "";
+  });
+
+  for(let i=1;i<=4;i++){
+    const box = $("box"+i);
+    const fid = item ? item["Фото"+i+"_ID"] : null;
+    box.innerHTML = fid ? `<img src="${thumbUrl(fid)}"/>` : "+";
+  }
+
+  $("modal").classList.add("open");
+}
+
+function closeModal(){
+  $("modal").classList.remove("open");
+  state.editingId = null;
+}
+
+
+
+function onlyNumbers(input){
+  if(!input) return; // ✅ əlavə et
+  input.addEventListener("input", ()=>{
+    input.value = input.value.replace(/[^0-9]/g,"");
+  });
+}
+
+function validateEmail(email){
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+
+async function save(){
+
+  const payload = {};
+  document.querySelectorAll("[data-field]").forEach(el=>{
+    payload[el.dataset.field] = el.value.trim();
+  });
+
+  try{
+
+    if(state.editingId){
+
+      await api("update", { id: state.editingId, patch: payload });
+      alert("Сохранено");
+
+    } else {
+
+      const res = await api("create", { item: payload });
+
+      if(!res || !res.id)
+        throw new Error("ID не вернулся");
+
+      state.editingId = res.id;
+
+      alert("Объект создан. Теперь можно добавить фото.");
+
+      return;
+    }
+
+    load();
+
+  }catch(e){
+    alert("Ошибка сохранения: " + e.message);
+  }
+}
+
+
+
+async function del(id){
+  if(!confirm("Удалить объект?")) return;
+  await api("delete",{id});
+  load();
+}
+
+
+function initPhotoInputs(){
+  for(let i=1;i<=4;i++){
+
+    const input = $("photo"+i);
+    const box = $("box"+i);
+
+    box.addEventListener("click", ()=>{
+      if(!state.editingId){
+        alert("Сначала сохраните объект.");
+        return;
+      }
+      input.click();
+    });
+
+    input.addEventListener("change", async function(){
+
+      const file = input.files[0];
+      if(!file) return;
+
+      if(file.size > 5*1024*1024){
+        alert("Файл больше 5MB.");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = async e=>{
+        const base64 = e.target.result.split(",")[1];
+
+        try{
+          const res = await api("uploadPhoto",{
+            id: state.editingId,
+            slot: i,
+            fileName: file.name,
+            mimeType: file.type,
+            base64: base64
+          });
+
+          box.innerHTML = `<img src="${res.thumb}"/>`;
+          input.value = ""; 
+          load();
+
+        }catch(err){
+          alert("Ошибка загрузки фото: "+err.message);
+        }
+      };
+
+      reader.readAsDataURL(file);
+    });
+  }
+}
+
+
+$("btnRefresh").onclick = load;
+$("btnAdd").onclick = ()=> openModal(null);
+$("btnClose").onclick = closeModal;
+$("btnSave").onclick = save;
+
+$("list").addEventListener("click", async (e)=>{
+  const btn = e.target.closest("button[data-act]");
+  if(!btn) return;
+
+  const act = btn.dataset.act;
+  const id = btn.dataset.id;
+
+  if(act === "edit"){
+    try{
+      console.log("EDIT CLICK ID:", id);
+      const item = await api("get", { id });
+      console.log("GET RESPONSE RAW:", item);
+
+      if(!item) throw new Error("GET вернул null (проверь deploy / доступы / sheet ID)");
+
+      openModal(item);
+    }catch(err){
+      console.error(err);
+      alert("Ошибка GET: " + (err?.message || err));
+    }
+    return;
+  }
+
+  if(act === "pdf") { doPdf(id); return; }
+  if(act === "del") { del(id); return; }
+});
+
+onlyNumbers(document.querySelector('[data-field="Телефон брокера"]'));
+onlyNumbers(document.querySelector('[data-field="Этаж"]'));
+
+initPhotoInputs();
+load();
+
+</script>
+
+<script>
+function openUrl(url){
+  try{
+    if (tg && typeof tg.openLink === "function") {
+      tg.openLink(url);
+      return;
+    }
+  }catch(e){
+  }
+
+  try{
+    const w = window.open(url, "_blank");
+    if (w) return;
+  }catch(e){}
+
+  window.location.href = url;
+}
+
+
+function openPdfPopup(opts){
+  const popup = $("pdfPopup");
+  const title = $("pdfPopupTitle");
+  const text = $("pdfPopupText");
+  const btnOpen = $("pdfOpenBtn");
+  const btnCopy = $("pdfCopyBtn");
+  const btnClose = $("pdfCloseBtn");
+
+  title.innerText = opts.title || "PDF";
+  text.innerText = opts.text || "";
+
+  const hasUrl = !!opts.url;
+  btnOpen.disabled = !hasUrl;
+  btnCopy.disabled = !hasUrl;
+
+  btnOpen.onclick = function(){
+    if (!opts.url) return;
+    window.open(opts.url, "_blank");
+  };
+
+  btnCopy.onclick = async function(){
+    if (!opts.url) return;
+    try{
+      await navigator.clipboard.writeText(opts.url);
+      text.innerText = "Ссылка скопирована ✅";
+    }catch(e){
+      prompt("Скопируйте ссылку:", opts.url);
+    }
+  };
+
+  btnClose.onclick = closePdfPopup;
+  popup.onclick = function(e){
+    if (e.target && e.target.id === "pdfPopup") closePdfPopup();
+  };
+
+  popup.classList.add("open");
+}
+
+function closePdfPopup(){
+  const popup = $("pdfPopup");
+  popup.classList.remove("open");
+}
+
+
+
+async function doPdf(id){
+  try{
+    if(!id) throw new Error("ID пустой.");
+
+    openPdfPopup({
+      title: "PDF",
+      text: "Генерирую PDF… пожалуйста подождите",
+      url: null
+    });
+
+    const res = await api("generatePdf", { id:id });
+
+    if(!res || (!res.pdfUrl && !res.pdfId)){
+      throw new Error("PDF не вернулся с сервера.");
+    }
+
+    const url = res.pdfUrl || ("https://drive.google.com/file/d/" + res.pdfId + "/view");
+
+    openPdfPopup({
+      title: "PDF готов ✅",
+      text: "Файл сформирован. Хотите открыть или скопировать ссылку?",
+      url: url
+    });
+
+  }catch(e){
+    openPdfPopup({
+      title: "Ошибка PDF",
+      text: (e?.message || String(e)),
+      url: null
+    });
+  }
+}
+</script>
+
