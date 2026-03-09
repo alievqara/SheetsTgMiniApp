@@ -1,379 +1,504 @@
 <script>
-
-function setAppHeight(){
-  document.documentElement.style.setProperty('--app-height', window.innerHeight + 'px');
-}
-window.addEventListener('resize', setAppHeight);
-setAppHeight();
-
-var tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
-
-if (tg) {
-  document.body.classList.add("tg");
-  tg.ready && tg.ready();
-  tg.expand && tg.expand();
-
-  var tp = tg.themeParams || {};
-  if (tp.bg_color) document.documentElement.style.setProperty("--bg", tp.bg_color);
-  if (tp.text_color) document.documentElement.style.setProperty("--text", tp.text_color);
-  if (tp.hint_color) document.documentElement.style.setProperty("--muted", tp.hint_color);
-  if (tp.button_color) document.documentElement.style.setProperty("--accent", tp.button_color);
-} else {
-  document.body.classList.add("web");
-}
-
-function $(id){ return document.getElementById(id); }
-
-var state = {
-  items: [],
-  editingId: null
-};
-
-function api(route, payload){
-  return new Promise(function(resolve, reject){
-    google.script.run
-      .withSuccessHandler(function(result){
-        if(result === null || result === undefined){
-          reject(new Error("Server returned null for route: " + route));
-        } else {
-          resolve(result);
-        }
-      })
-      .withFailureHandler(function(err){
-        reject(new Error(err.message || String(err)));
-      })
-      .api(route, payload || {});
-  });
-}
-
-function esc(s){
-  s = String(s == null ? "" : s);
-  return s.replace(/&/g,"&amp;")
-          .replace(/</g,"&lt;")
-          .replace(/>/g,"&gt;")
-          .replace(/"/g,"&quot;")
-          .replace(/'/g,"&#039;");
-}
-
-function thumbUrl(fileId){
-  return "https://drive.google.com/thumbnail?id=" + 
-         encodeURIComponent(fileId) + "&sz=w240";
-}
-
-
-function cardHtml(x){
-  var name = esc(x["Название"] || "(без названия)");
-  var addr = esc(x["Адрес"] || "");
-  var price = esc(x["Цена"] || "");
-  var area = esc(x["Площадь"] || "");
-  var id = String(x.ID || "");
-
-  return `
-  <div class="card">
-    <div class="thumb">
-      ${x["Фото1_ID"] ? `<img src="${thumbUrl(x["Фото1_ID"])}"/>` : "нет фото"}
-    </div>
-    <div class="info">
-      <div class="h1">${name}</div>
-      ${addr ? `<div class="muted">${addr}</div>` : ""}
-      <div class="row">Площадь: ${area} • Цена: ${price}</div>
-      <div class="actions">
-        <button class="btn" data-act="pdf" data-id="${id}">PDF</button>
-        <button class="btn ghost " data-act="edit" data-id="${id}">✏️</button>
-        <button class="btn danger" data-act="del" data-id="${id}">🗑️</button>
-      </div>
-    </div>
-  </div>`;
-}
-
-function render(){
-  $("list").innerHTML = state.items.map(cardHtml).join("");
-}
-
-async function load(){
-  try{
-    state.items = await api("list", {}) || [];
-    render();
-  }catch(e){
-    alert("Ошибка загрузки: " + e.message);
+  // ══════════════════════════════════════════════════════════
+  //  TELEGRAM INIT
+  // ══════════════════════════════════════════════════════════
+  const tg = window.Telegram?.WebApp || null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    if (tg.requestFullscreen) tg.requestFullscreen();
+    const tp = tg.themeParams || {};
+    if (tp.bg_color)     setCSSVar("--bg",      tp.bg_color);
+    if (tp.secondary_bg_color) setCSSVar("--s1", tp.secondary_bg_color);
+    if (tp.text_color)   setCSSVar("--text",    tp.text_color);
+    if (tp.hint_color)   setCSSVar("--muted",   tp.hint_color);
+    if (tp.button_color) setCSSVar("--accent",  tp.button_color);
   }
-}
+  function setCSSVar(k, v) { document.documentElement.style.setProperty(k, v); }
 
-
-function openModal(item){
-
-  console.log("EDIT ITEM:", item);
-
-  state.editingId = item ? item.ID : null;
-
-  $("modalTitle").innerText = item
-    ? "Редактировать объект"
-    : "Добавить объект";
-
-  document.querySelectorAll("[data-field]").forEach(el=>{
-    const key = el.dataset.field;
-    el.value = item && item[key] != null ? item[key] : "";
-  });
-
-  for(let i=1;i<=4;i++){
-    const box = $("box"+i);
-    const fid = item ? item["Фото"+i+"_ID"] : null;
-    box.innerHTML = fid ? `<img src="${thumbUrl(fid)}"/>` : "+";
+  // iOS Telegram: stabilize viewport height for full-screen feel
+  function syncViewportHeight() {
+    const h = tg?.viewportHeight || window.innerHeight || 0;
+    if (h) setCSSVar("--tg-viewport-height", h + "px");
   }
-
-  $("modal").classList.add("open");
-}
-
-function closeModal(){
-  $("modal").classList.remove("open");
-  state.editingId = null;
-}
-
-
-
-function onlyNumbers(input){
-  if(!input) return; // ✅ əlavə et
-  input.addEventListener("input", ()=>{
-    input.value = input.value.replace(/[^0-9]/g,"");
-  });
-}
-
-function validateEmail(email){
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
-
-
-async function save(){
-
-  const payload = {};
-  document.querySelectorAll("[data-field]").forEach(el=>{
-    payload[el.dataset.field] = el.value.trim();
-  });
-
-  try{
-
-    if(state.editingId){
-
-      await api("update", { id: state.editingId, patch: payload });
-      alert("Сохранено");
-
+  syncViewportHeight();
+  if (tg?.onEvent) tg.onEvent("viewportChanged", syncViewportHeight);
+  window.addEventListener("resize", syncViewportHeight);
+  
+  const TG_USER = tg?.initDataUnsafe?.user || null;
+  const TG_ID   = TG_USER ? String(TG_USER.id) : "web_user_" + Date.now();
+  
+  // ══════════════════════════════════════════════════════════
+  //  STATE
+  // ══════════════════════════════════════════════════════════
+  const S = {
+    items:     [],
+    editingId: null,
+    pendingDeleteId: null,
+    pdfUrl: ""
+  };
+  
+  // ══════════════════════════════════════════════════════════
+  //  HELPERS
+  // ══════════════════════════════════════════════════════════
+  const $  = id => document.getElementById(id);
+  const esc = s => String(s ?? "")
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+  
+  function api(route, payload) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(r => r == null
+          ? reject(new Error("Server returned null: " + route))
+          : resolve(r))
+        .withFailureHandler(e => reject(new Error(e.message || String(e))))
+        .api(route, payload || {});
+    });
+  }
+  
+  function thumb(fileId, sz) {
+    return "https://drive.google.com/thumbnail?id=" + encodeURIComponent(fileId) + "&sz=w" + (sz||400);
+  }
+  
+  let _toastTimer;
+  function toast(msg, ms) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => el.classList.add("hidden"), ms || 2500);
+  }
+  
+  function numVal(str) {
+    return parseFloat(String(str || "0").replace(/\s/g,"").replace(",",".")) || 0;
+  }
+  
+  // ══════════════════════════════════════════════════════════
+  //  NAVIGATION
+  // ══════════════════════════════════════════════════════════
+  function goto(id) {
+    document.querySelectorAll(".screen").forEach(s => {
+      s.classList.remove("active");
+      s.style.display = "";
+    });
+    const el = $(id);
+    if (el) { el.classList.add("active"); el.scrollTop = 0; }
+  
+    // Подгрузка данных при переходе
+    if (id === "screen-catalog")  loadCatalog();
+    if (id === "screen-home")     loadHomeCount();
+    if (id === "screen-contacts") loadContacts();
+  }
+  
+  // Статические back-кнопки
+  document.querySelectorAll("[data-back]").forEach(el =>
+    el.addEventListener("click", () => goto(el.dataset.back))
+  );
+  
+  // ══════════════════════════════════════════════════════════
+  //  ГЛАВНЫЙ ЭКРАН
+  // ══════════════════════════════════════════════════════════
+  async function loadHomeCount() {
+    try {
+      const items = await api("list");
+      S.items = items;
+      $("tileCatalogHint").textContent = items.length + " объектов";
+    } catch(e) {
+      $("tileCatalogHint").textContent = "—";
+    }
+  }
+  
+  function initHome() {
+    // Имя пользователя из Telegram
+    if (TG_USER) {
+      const name = [TG_USER.first_name, TG_USER.last_name].filter(Boolean).join(" ");
+      $("heroName").textContent = name || "Пользователь";
+      $("heroAva").textContent  = (TG_USER.first_name?.[0] || "👤").toUpperCase();
     } else {
-
-      const res = await api("create", { item: payload });
-
-      if(!res || !res.id)
-        throw new Error("ID не вернулся");
-
-      state.editingId = res.id;
-
-      alert("Объект создан. Теперь можно добавить фото.");
-
+      $("heroName").textContent = "Брокер";
+    }
+  
+    loadHomeCount();
+  }
+  
+  $("tileCatalog")?.addEventListener("click",  () => goto("screen-catalog"));
+  $("tileAdd")?.addEventListener("click",      () => openAddScreen(null));
+  $("tileContacts")?.addEventListener("click", () => goto("screen-contacts"));
+  
+  // ══════════════════════════════════════════════════════════
+  //  КАТАЛОГ
+  // ══════════════════════════════════════════════════════════
+  async function loadCatalog() {
+    $("catalogList").innerHTML = '<div class="empty">Загрузка...</div>';
+    try {
+      S.items = await api("list");
+      renderCatalog();
+    } catch(e) {
+      $("catalogList").innerHTML = `<div class="empty">⚠️ ${esc(e.message)}</div>`;
+    }
+  }
+  
+  function filtered() {
+    const naz  = $("filterNaz")?.value  || "";
+    const sort = $("filterSort")?.value || "";
+    let r = S.items.slice();
+    if (naz) r = r.filter(x => String(x.Назначение||"") === naz);
+    if (sort) r.sort((a,b) => {
+      if (sort==="price_asc")  return numVal(a.Цена)       - numVal(b.Цена);
+      if (sort==="price_desc") return numVal(b.Цена)       - numVal(a.Цена);
+      if (sort==="area_asc")   return numVal(a.Площадь)    - numVal(b.Площадь);
+      if (sort==="area_desc")  return numVal(b.Площадь)    - numVal(a.Площадь);
+      if (sort==="ppm_asc")    return numVal(a["Цена, м2"]) - numVal(b["Цена, м2"]);
+      if (sort==="ppm_desc")   return numVal(b["Цена, м2"]) - numVal(a["Цена, м2"]);
+      return 0;
+    });
+    return r;
+  }
+  
+  function renderCatalog() {
+    const items = filtered();
+    if (!items.length) {
+      $("catalogList").innerHTML = '<div class="empty">Объектов не найдено</div>';
       return;
     }
-
-    load();
-
-  }catch(e){
-    alert("Ошибка сохранения: " + e.message);
+    $("catalogList").innerHTML = items.map(x => {
+      const id    = esc(x.ID||"");
+      const name  = esc(x.Название||"(без названия)");
+      const addr  = esc(x.Адрес||"");
+      const price = esc(x.Цена||"");
+      const area  = esc(x.Площадь||"");
+      const ppm   = esc(x["Цена, м2"]||"");
+      const naz   = esc(x.Назначение||"");
+      const img   = x["Фото1_ID"]
+        ? `<img src="${thumb(x["Фото1_ID"],160)}" loading="lazy"/>`
+        : "нет фото";
+      return `
+      <div class="cat-card">
+        <div class="cat-inner">
+          <div class="cat-thumb">${img}</div>
+          <div class="cat-info">
+            <div class="cat-name">${name}</div>
+            ${addr ? `<div class="cat-addr">${addr}</div>` : ""}
+            <div class="cat-chips">
+              ${area  ? `<span class="chip">${area} м²</span>` : ""}
+              ${price ? `<span class="chip accent">${price} ₽</span>` : ""}
+              ${ppm   ? `<span class="chip">${ppm} ₽/м²</span>` : ""}
+              ${naz   ? `<span class="chip">${naz}</span>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="cat-btns">
+          <button class="btn-sm" data-act="pdf"  data-id="${id}">📄 PDF</button>
+          <button class="btn-sm" data-act="edit" data-id="${id}">✏️ Изм.</button>
+          <button class="btn-sm danger" data-act="del" data-id="${id}">🗑️</button>
+        </div>
+      </div>`;
+    }).join("");
   }
-}
-
-
-
-async function del(id){
-  if(!confirm("Удалить объект?")) return;
-  await api("delete",{id});
-  load();
-}
-
-
-function initPhotoInputs(){
-  for(let i=1;i<=4;i++){
-
-    const input = $("photo"+i);
-    const box = $("box"+i);
-
-    box.addEventListener("click", ()=>{
-      if(!state.editingId){
-        alert("Сначала сохраните объект.");
-        return;
-      }
-      input.click();
+  
+  $("filterNaz")?.addEventListener("change",  renderCatalog);
+  $("filterSort")?.addEventListener("change", renderCatalog);
+  $("btnRefresh")?.addEventListener("click",  loadCatalog);
+  
+  // Делегирование кнопок каталога
+  $("catalogList")?.addEventListener("click", async e => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const { act, id } = btn.dataset;
+    if (act === "edit") {
+      try {
+        const item = await api("get", { id });
+        openAddScreen(item);
+      } catch(err) { toast("❌ " + err.message); }
+    }
+    if (act === "pdf") openPdf(id);
+    if (act === "del") openConfirm(id);
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  ДОБАВИТЬ / РЕДАКТИРОВАТЬ
+  // ══════════════════════════════════════════════════════════
+  // Поля формы: [id_инпута, ключ_в_объекте]
+  const FIELDS = [
+    ["fНазвание",        "Название"],
+    ["fНазначение",      "Назначение"],
+    ["fАдрес",           "Адрес"],
+    ["fМетро",           "Метро"],
+    ["fПлощадь",         "Площадь"],
+    ["fЭтаж",            "Этаж"],
+    ["fЦена",            "Цена"],
+    ["fИнвестИдея",      "Инвест идея"],
+    ["fФИОВладельца",    "ФИО владельца"],
+    ["fТелефонВладельца","Телефон владельца"]
+  ];
+  
+  function openAddScreen(item) {
+    S.editingId = item?.ID || null;
+    $("addTitle").textContent = item ? "Редактировать" : "Добавить объект";
+    $("addBack").onclick = () => goto(item ? "screen-catalog" : "screen-home");
+  
+    // Заполнить / очистить поля
+    FIELDS.forEach(([elId, key]) => {
+      const el = $(elId);
+      if (!el) return;
+      const val = item?.[key] ?? "";
+      if (el.tagName === "SELECT") el.value = val;
+      else el.value = val;
     });
-
-    input.addEventListener("change", async function(){
-
-      const file = input.files[0];
-      if(!file) return;
-
-      if(file.size > 5*1024*1024){
-        alert("Файл больше 5MB.");
-        return;
+    $("fID").value = item?.ID || "";
+    $("aiText").value = "";
+    calcPpm();
+  
+    // Фото: показать только для существующего объекта
+    if (item) {
+      $("photoSection").classList.remove("hidden");
+      buildPhotoGrids(item);
+    } else {
+      $("photoSection").classList.add("hidden");
+    }
+  
+    goto("screen-add");
+  }
+  
+  // Автосчёт цена/м²
+  function calcPpm() {
+    const price = numVal($("fЦена")?.value);
+    const area  = numVal($("fПлощадь")?.value);
+    if ($("fЦенаМ2"))
+      $("fЦенаМ2").value = area > 0 ? Math.round(price / area).toLocaleString("ru") : "";
+  }
+  $("fЦена")?.addEventListener("input",    calcPpm);
+  $("fПлощадь")?.addEventListener("input", calcPpm);
+  
+  // Сохранить объект
+  $("btnSave")?.addEventListener("click", async () => {
+    const btn = $("btnSave");
+    btn.disabled = true; btn.textContent = "⏳ Сохраняю...";
+  
+    const payload = {};
+    FIELDS.forEach(([elId, key]) => {
+      const el = $(elId);
+      if (el) payload[key] = el.value.trim();
+    });
+  
+    try {
+      if (S.editingId) {
+        await api("update", { id: S.editingId, patch: payload });
+        toast("✅ Сохранено");
+        $("photoSection").classList.remove("hidden");
+        const item = await api("get", { id: S.editingId });
+        buildPhotoGrids(item);
+      } else {
+        const res = await api("create", { item: payload });
+        if (!res?.id) throw new Error("ID не получен от сервера");
+        S.editingId = res.id;
+        $("fID").value = res.id;
+        $("photoSection").classList.remove("hidden");
+        buildPhotoGrids({});
+        toast("✅ Объект создан — добавьте фото");
       }
-
-      const reader = new FileReader();
-      reader.onload = async e=>{
-        const base64 = e.target.result.split(",")[1];
-
-        try{
-          const res = await api("uploadPhoto",{
-            id: state.editingId,
-            slot: i,
-            fileName: file.name,
-            mimeType: file.type,
-            base64: base64
-          });
-
-          box.innerHTML = `<img src="${res.thumb}"/>`;
-          input.value = ""; 
-          load();
-
-        }catch(err){
-          alert("Ошибка загрузки фото: "+err.message);
+    } catch(e) {
+      toast("❌ " + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "💾 Сохранить объект";
+    }
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  ФОТО / ПЛАНИРОВКИ
+  // ══════════════════════════════════════════════════════════
+  function buildPhotoGrids(item) {
+    buildGrid($("photoGrid"), "photo", item);
+    buildGrid($("planGrid"),  "plan",  item);
+  }
+  
+  function buildGrid(container, type, item) {
+    if (!container) return;
+    // Убрать старые скрытые инпуты
+    container.querySelectorAll("input[type=file]").forEach(i => i.remove());
+    container.innerHTML = "";
+  
+    for (let i = 1; i <= 5; i++) {
+      const col    = (type === "plan" ? "План" : "Фото") + i + "_ID";
+      const fileId = item?.[col] || "";
+  
+      const slot = document.createElement("div");
+      slot.className = "pslot";
+  
+      if (fileId) slot.innerHTML = `<img src="${thumb(fileId, 300)}" loading="lazy"/>`;
+      else        slot.textContent = "+";
+  
+      const inp = document.createElement("input");
+      inp.type   = "file";
+      inp.accept = "image/*";
+      inp.style.display = "none";
+      document.body.appendChild(inp);
+  
+      inp.addEventListener("change", () => doUpload(inp, slot, i, type));
+      slot.addEventListener("click", () => {
+        if (!S.editingId) { toast("Сначала сохраните объект"); return; }
+        inp.click();
+      });
+  
+      container.appendChild(slot);
+    }
+  }
+  
+  async function doUpload(inp, slot, slotNum, type) {
+    const file = inp.files[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      toast("Файл > 4MB, сожмите изображение"); inp.value = ""; return;
+    }
+    slot.innerHTML = `<div class="pslot-loading">⏳</div>`;
+    const reader = new FileReader();
+    reader.onload = async e => {
+      try {
+        const res = await api("uploadPhoto", {
+          id:       S.editingId,
+          slot:     slotNum,
+          type:     type,
+          mimeType: file.type || "image/jpeg",
+          base64:   e.target.result.split(",")[1]
+        });
+        slot.innerHTML = `<img src="${res.thumb}" loading="lazy"/>`;
+        toast("✅ Загружено");
+      } catch(err) {
+        slot.textContent = "+";
+        toast("❌ " + err.message);
+      } finally { inp.value = ""; }
+    };
+    reader.readAsDataURL(file);
+  }
+  
+  // ══════════════════════════════════════════════════════════
+  //  AI — РАСПОЗНАВАНИЕ ТЕКСТА
+  // ══════════════════════════════════════════════════════════
+  $("btnAI")?.addEventListener("click", async () => {
+    const text = $("aiText")?.value?.trim();
+    if (!text || text.length < 10) { toast("Введите текст объявления"); return; }
+  
+    const btn = $("btnAI");
+    btn.disabled = true; btn.textContent = "⏳ Распознаю...";
+  
+    try {
+      const fields = await api("parseWithAI", { text });
+      let count = 0;
+      FIELDS.forEach(([elId, key]) => {
+        const el = $(elId);
+        if (el && fields[key]) {
+          if (el.tagName === "SELECT") el.value = fields[key];
+          else el.value = fields[key];
+          count++;
         }
-      };
-
-      reader.readAsDataURL(file);
-    });
-  }
-}
-
-
-$("btnRefresh").onclick = load;
-$("btnAdd").onclick = ()=> openModal(null);
-$("btnClose").onclick = closeModal;
-$("btnSave").onclick = save;
-
-$("list").addEventListener("click", async (e)=>{
-  const btn = e.target.closest("button[data-act]");
-  if(!btn) return;
-
-  const act = btn.dataset.act;
-  const id = btn.dataset.id;
-
-  if(act === "edit"){
-    try{
-      console.log("EDIT CLICK ID:", id);
-      const item = await api("get", { id });
-      console.log("GET RESPONSE RAW:", item);
-
-      if(!item) throw new Error("GET вернул null (проверь deploy / доступы / sheet ID)");
-
-      openModal(item);
-    }catch(err){
-      console.error(err);
-      alert("Ошибка GET: " + (err?.message || err));
+      });
+      calcPpm();
+      toast("✅ AI заполнил " + count + " полей");
+    } catch(e) {
+      toast("❌ AI ошибка: " + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "✨ Распознать через AI";
     }
-    return;
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  МОИ КОНТАКТЫ
+  // ══════════════════════════════════════════════════════════
+  async function loadContacts() {
+    try {
+      const c = await api("getContacts", { tgId: TG_ID });
+      $("cИмя").value      = c.Имя      || "";
+      $("cТелефон").value  = c.Телефон  || "";
+      $("cTelegram").value = c.Telegram || "";
+    } catch(e) { toast("Ошибка загрузки контактов"); }
   }
-
-  if(act === "pdf") { doPdf(id); return; }
-  if(act === "del") { del(id); return; }
-});
-
-onlyNumbers(document.querySelector('[data-field="Телефон брокера"]'));
-onlyNumbers(document.querySelector('[data-field="Этаж"]'));
-
-initPhotoInputs();
-load();
-
-</script>
-
-<script>
-function openUrl(url){
-  try{
-    if (tg && typeof tg.openLink === "function") {
-      tg.openLink(url);
-      return;
+  
+  $("btnSaveContacts")?.addEventListener("click", async () => {
+    const btn = $("btnSaveContacts");
+    btn.disabled = true; btn.textContent = "⏳ Сохраняю...";
+    try {
+      await api("saveContacts", {
+        tgId:     TG_ID,
+        name:     $("cИмя").value.trim(),
+        phone:    $("cТелефон").value.trim(),
+        telegram: $("cTelegram").value.trim()
+      });
+      toast("✅ Контакты сохранены");
+    } catch(e) {
+      toast("❌ " + e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = "💾 Сохранить";
     }
-  }catch(e){
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  PDF
+  // ══════════════════════════════════════════════════════════
+  async function openPdf(id) {
+    S.pdfUrl = "";
+    $("pdfTitle").textContent = "PDF";
+    $("pdfBody").textContent  = "⏳ Генерирую PDF...";
+    $("pdfOpenBtn").disabled  = true;
+    $("pdfCopyBtn").disabled  = true;
+    $("pdfOverlay").classList.remove("hidden");
+  
+    try {
+      const res = await api("generatePdf", { id });
+      if (!res?.pdfUrl && !res?.pdfId) throw new Error("PDF не создан");
+      S.pdfUrl = res.pdfUrl || "https://drive.google.com/file/d/" + res.pdfId + "/view";
+      $("pdfTitle").textContent = "PDF готов ✅";
+      $("pdfBody").textContent  = "Файл сформирован.";
+      $("pdfOpenBtn").disabled  = false;
+      $("pdfCopyBtn").disabled  = false;
+    } catch(e) {
+      $("pdfTitle").textContent = "Ошибка PDF";
+      $("pdfBody").textContent  = e.message;
+    }
   }
-
-  try{
-    const w = window.open(url, "_blank");
-    if (w) return;
-  }catch(e){}
-
-  window.location.href = url;
-}
-
-
-function openPdfPopup(opts){
-  const popup = $("pdfPopup");
-  const title = $("pdfPopupTitle");
-  const text = $("pdfPopupText");
-  const btnOpen = $("pdfOpenBtn");
-  const btnCopy = $("pdfCopyBtn");
-  const btnClose = $("pdfCloseBtn");
-
-  title.innerText = opts.title || "PDF";
-  text.innerText = opts.text || "";
-
-  const hasUrl = !!opts.url;
-  btnOpen.disabled = !hasUrl;
-  btnCopy.disabled = !hasUrl;
-
-  btnOpen.onclick = function(){
-    if (!opts.url) return;
-    window.open(opts.url, "_blank");
-  };
-
-  btnCopy.onclick = async function(){
-    if (!opts.url) return;
-    try{
-      await navigator.clipboard.writeText(opts.url);
-      text.innerText = "Ссылка скопирована ✅";
-    }catch(e){
-      prompt("Скопируйте ссылку:", opts.url);
-    }
-  };
-
-  btnClose.onclick = closePdfPopup;
-  popup.onclick = function(e){
-    if (e.target && e.target.id === "pdfPopup") closePdfPopup();
-  };
-
-  popup.classList.add("open");
-}
-
-function closePdfPopup(){
-  const popup = $("pdfPopup");
-  popup.classList.remove("open");
-}
-
-
-
-async function doPdf(id){
-  try{
-    if(!id) throw new Error("ID пустой.");
-
-    openPdfPopup({
-      title: "PDF",
-      text: "Генерирую PDF… пожалуйста подождите",
-      url: null
-    });
-
-    const res = await api("generatePdf", { id:id });
-
-    if(!res || (!res.pdfUrl && !res.pdfId)){
-      throw new Error("PDF не вернулся с сервера.");
-    }
-
-    const url = res.pdfUrl || ("https://drive.google.com/file/d/" + res.pdfId + "/view");
-
-    openPdfPopup({
-      title: "PDF готов ✅",
-      text: "Файл сформирован. Хотите открыть или скопировать ссылку?",
-      url: url
-    });
-
-  }catch(e){
-    openPdfPopup({
-      title: "Ошибка PDF",
-      text: (e?.message || String(e)),
-      url: null
-    });
+  
+  $("pdfOpenBtn")?.addEventListener("click", () => {
+    if (!S.pdfUrl) return;
+    if (tg?.openLink) tg.openLink(S.pdfUrl);
+    else window.open(S.pdfUrl, "_blank");
+  });
+  $("pdfCopyBtn")?.addEventListener("click", async () => {
+    if (!S.pdfUrl) return;
+    try {
+      await navigator.clipboard.writeText(S.pdfUrl);
+      toast("Ссылка скопирована ✅");
+    } catch { prompt("Скопируйте ссылку:", S.pdfUrl); }
+  });
+  $("pdfCloseBtn")?.addEventListener("click",  () => $("pdfOverlay").classList.add("hidden"));
+  $("pdfOverlay")?.addEventListener("click", e => {
+    if (e.target.id === "pdfOverlay") $("pdfOverlay").classList.add("hidden");
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  УДАЛЕНИЕ
+  // ══════════════════════════════════════════════════════════
+  function openConfirm(id) {
+    S.pendingDeleteId = id;
+    $("confirmOverlay").classList.remove("hidden");
   }
-}
-</script>
-
+  $("confirmNo")?.addEventListener("click", () => {
+    $("confirmOverlay").classList.add("hidden");
+    S.pendingDeleteId = null;
+  });
+  $("confirmYes")?.addEventListener("click", async () => {
+    $("confirmOverlay").classList.add("hidden");
+    if (!S.pendingDeleteId) return;
+    try {
+      await api("delete", { id: S.pendingDeleteId });
+      toast("🗑️ Удалено");
+      S.pendingDeleteId = null;
+      loadCatalog();
+    } catch(e) { toast("❌ " + e.message); }
+  });
+  
+  // ══════════════════════════════════════════════════════════
+  //  ЗАПУСК
+  // ══════════════════════════════════════════════════════════
+  initHome();
+  goto("screen-home");
+  </script>
